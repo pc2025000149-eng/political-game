@@ -1,0 +1,234 @@
+import React, { useState, useEffect } from "react";
+
+// 정치 참여 챌린지 - Single File React Component
+// TailwindCSS 기반 스타일
+// 사용법: 이 파일을 React 앱(src/)에 넣고 import 후 렌더링하세요.
+
+const PARTICIPATION_CARDS = [
+  { id: 1, title: "투표하기", desc: "선거에 참여해 대표를 선택합니다.", impact: 3, difficulty: 1 },
+  { id: 2, title: "서명·청원", desc: "정책/이슈에 서명으로 의견을 전달합니다.", impact: 2, difficulty: 1 },
+  { id: 3, title: "시위·집회", desc: "공개적으로 요구를 표출합니다.", impact: 4, difficulty: 3 },
+  { id: 4, title: "정치 토론", desc: "이웃과 의견을 나누고 설득합니다.", impact: 2, difficulty: 2 },
+  { id: 5, title: "정당·캠페인 참여", desc: "정치 조직에 직접 참여합니다.", impact: 5, difficulty: 4 },
+  { id: 6, title: "정치 교육하기", desc: "워크숍·강연 등으로 시민을 교육합니다.", impact: 3, difficulty: 2 },
+];
+
+function getRandomEvent() {
+  const events = [
+    { text: "언론의 주목을 받습니다! 영향력이 조금 증가합니다.", delta: 2 },
+    { text: "예상치 못한 반발이 일어났습니다. 영향력이 조금 감소합니다.", delta: -1 },
+    { text: "지역 정치인과의 대화 기회가 생겼습니다. 영향력이 증가합니다.", delta: 1 },
+    { text: "활동이 온라인에서 확산되어 호응이 늘었습니다.", delta: 2 },
+    { text: "일시적 피로감으로 참여율이 떨어집니다.", delta: -2 },
+  ];
+  return events[Math.floor(Math.random() * events.length)];
+}
+
+export default function PoliticalParticipationGame() {
+  const [round, setRound] = useState(1);
+  const [score, setScore] = useState(0);
+  const [energy, setEnergy] = useState(10);
+  const [message, setMessage] = useState("게임을 시작하세요!");
+  const [history, setHistory] = useState([]);
+  const [selected, setSelected] = useState(null);
+  const MAX_ROUNDS = 6;
+
+  useEffect(() => {
+    if (energy <= 0) {
+      setMessage("에너지가 고갈되었습니다. 게임이 종료됩니다.");
+    }
+    if (round > MAX_ROUNDS) {
+      setMessage("모든 라운드가 종료되었습니다. 결과를 확인하세요.");
+    }
+  }, [energy, round]);
+
+  function handleChoose(card) {
+    if (round > MAX_ROUNDS || energy <= 0) return;
+    setSelected(card.id);
+    // 점수 계산: 기본 영향력 - 난이도 + 랜덤 보너스
+    const base = card.impact;
+    const cost = card.difficulty;
+    const rand = Math.floor(Math.random() * 3); // 0~2
+    const gained = Math.max(0, base + rand - Math.floor(cost / 2));
+
+    const event = Math.random() < 0.4 ? getRandomEvent() : null; // 40% 확률
+    const eventDelta = event ? event.delta : 0;
+
+    const totalGain = gained + eventDelta;
+    const newScore = Math.max(0, score + totalGain);
+    const newEnergy = Math.max(0, energy - cost);
+
+    const entry = {
+      round,
+      action: card.title,
+      gained: totalGain,
+      energyCost: cost,
+      event: event ? event.text : null,
+    };
+
+    setHistory([entry, ...history]);
+    setScore(newScore);
+    setEnergy(newEnergy);
+    setMessage(`${card.title} 선택: 영향력 ${totalGain} 획득${event ? ` — ${event.text}` : ""}`);
+
+    // 다음 라운드로
+    setTimeout(() => {
+      setRound(r => r + 1);
+      setSelected(null);
+    }, 800);
+  }
+
+  function handleRest() {
+    if (round > MAX_ROUNDS || energy <= 0) return;
+    const regen = 3;
+    setEnergy(e => Math.min(10, e + regen));
+    setHistory([{ round, action: "휴식", gained: 0, energyCost: -regen, event: null }, ...history]);
+    setMessage("휴식을 취해 에너지를 회복했습니다.");
+    setRound(r => r + 1);
+  }
+
+  function handleRestart() {
+    setRound(1);
+    setScore(0);
+    setEnergy(10);
+    setMessage("게임을 다시 시작합니다!");
+    setHistory([]);
+    setSelected(null);
+  }
+
+  const isOver = round > MAX_ROUNDS || energy <= 0;
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-sky-50 to-indigo-50 p-6 flex items-center justify-center">
+      <div className="w-full max-w-4xl bg-white rounded-2xl shadow-xl p-6">
+        <header className="flex items-start justify-between mb-4">
+          <div>
+            <h1 className="text-2xl font-bold">정치 참여 챌린지</h1>
+            <p className="text-sm text-gray-600">누가 정치에 참여할까? 다양한 방법을 골라 영향력을 키워보세요.</p>
+          </div>
+          <div className="text-right">
+            <div className="text-sm text-gray-500">라운드</div>
+            <div className="font-semibold">{Math.min(round, MAX_ROUNDS)}/{MAX_ROUNDS}</div>
+          </div>
+        </header>
+
+        <main className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <section className="md:col-span-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {PARTICIPATION_CARDS.map(card => (
+                <button
+                  key={card.id}
+                  onClick={() => handleChoose(card)}
+                  disabled={isOver || energy <= 0}
+                  className={`relative p-4 rounded-xl border transition-shadow shadow-sm text-left hover:shadow-lg focus:outline-none ${selected === card.id ? 'ring-4 ring-indigo-200' : ''}`}
+                >
+                  <div className="flex justify-between items-start">
+                    <h3 className="text-lg font-semibold">{card.title}</h3>
+                    <div className="text-xs text-gray-500">난이도: {card.difficulty}</div>
+                  </div>
+                  <p className="text-sm text-gray-600 mt-2">{card.desc}</p>
+                  <div className="absolute right-3 bottom-3 text-xs text-gray-400">영향력 {card.impact}</div>
+                </button>
+              ))}
+            </div>
+
+            <div className="mt-6 flex gap-3">
+              <button
+                onClick={handleRest}
+                disabled={isOver || energy >= 10}
+                className="px-4 py-2 rounded-lg bg-gray-100 hover:bg-gray-200 disabled:opacity-50"
+              >
+                휴식 (에너지 회복)
+              </button>
+
+              <button
+                onClick={handleRestart}
+                className="px-4 py-2 rounded-lg bg-indigo-600 text-white hover:bg-indigo-700"
+              >
+                다시하기
+              </button>
+            </div>
+
+            <div className="mt-6 bg-gray-50 rounded-lg p-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <div className="text-sm text-gray-500">현재 영향력 점수</div>
+                  <div className="text-2xl font-bold">{score}</div>
+                </div>
+                <div>
+                  <div className="text-sm text-gray-500">남은 에너지</div>
+                  <div className="text-2xl font-bold">{energy}</div>
+                </div>
+              </div>
+
+              <div className="mt-4 text-sm text-gray-700">상태: {message}</div>
+            </div>
+          </section>
+
+          <aside className="md:col-span-1">
+            <div className="bg-white border rounded-lg p-4 sticky top-6">
+              <h4 className="font-semibold mb-2">게임 규칙</h4>
+              <ul className="text-sm text-gray-600 list-disc list-inside">
+                <li>총 {MAX_ROUNDS}라운드 동안 선택하세요.</li>
+                <li>각 활동은 영향력과 에너지 소모가 다릅니다.</li>
+                <li>에너지가 0이 되면 게임이 조기 종료됩니다.</li>
+                <li>랜덤 이벤트가 발생할 수 있습니다.</li>
+              </ul>
+
+              <div className="mt-4">
+                <h5 className="font-medium">최근 활동</h5>
+                <div className="mt-2 max-h-48 overflow-auto">
+                  {history.length === 0 ? (
+                    <div className="text-sm text-gray-400">아직 활동 기록이 없습니다.</div>
+                  ) : (
+                    <ol className="text-sm space-y-2">
+                      {history.map((h, i) => (
+                        <li key={i} className="p-2 bg-gray-50 rounded">
+                          <div className="font-semibold">라운드 {h.round} — {h.action}</div>
+                          <div className="text-xs text-gray-500">영향력 {h.gained} · 에너지변화 {h.energyCost}</div>
+                          {h.event && <div className="text-xs mt-1 text-gray-600">· 이벤트: {h.event}</div>}
+                        </li>
+                      ))}
+                    </ol>
+                  )}
+                </div>
+              </div>
+
+              <div className="mt-4">
+                <button
+                  onClick={() => {
+                    navigator.clipboard?.writeText(`정치 참여 챌린지 결과 — 점수: ${score}, 라운드: ${Math.min(round-1, MAX_ROUNDS)}`);
+                    setMessage('결과가 클립보드에 복사되었습니다.');
+                  }}
+                  className="w-full px-3 py-2 rounded-md bg-green-600 text-white hover:bg-green-700"
+                >
+                  결과 공유(클립보드)
+                </button>
+              </div>
+
+            </div>
+
+            <div className="mt-4 text-center text-xs text-gray-500">교육용 미니게임 — 수정·배포 자유</div>
+          </aside>
+        </main>
+
+        {/* 종료 모달 */}
+        {isOver && (
+          <div className="fixed inset-0 flex items-center justify-center bg-black/30">
+            <div className="bg-white rounded-xl w-11/12 md:w-1/2 p-6">
+              <h2 className="text-xl font-bold">게임 종료</h2>
+              <p className="mt-2 text-gray-600">최종 영향력 점수: <span className="font-semibold">{score}</span></p>
+              <p className="mt-2 text-sm text-gray-700">{score >= 12 ? '정치 참여에 성공해 영향력을 키웠습니다!' : '더 다양한 활동으로 영향력을 키워보세요.'}</p>
+
+              <div className="mt-4 flex justify-end gap-2">
+                <button onClick={handleRestart} className="px-4 py-2 rounded bg-indigo-600 text-white hover:bg-indigo-700">다시하기</button>
+                <button onClick={() => { setMessage('결과를 공유해보세요!'); }} className="px-4 py-2 rounded bg-gray-100">닫기</button>
+              </div>
+            </div>
+          </div>
+        )}
+
+      </div>
+    </div>
+  );
+}
