@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>정치 참여 어드벤처 GitHub</title>
+<style>
+html,body{margin:0;padding:0;width:100%;height:100%;background:#0f172a;color:#e6eef8;font-family:Arial;}
+#game-container{width:100vw;height:100vh;display:flex;justify-content:center;align-items:center;overflow:hidden;}
+.ui-panel{position:absolute;background:rgba(2,6,23,0.7);border-radius:10px;padding:10px;z-index:10;font-size:13px;}
+#hud{left:12px;top:12px;width:220px;}
+#log{right:12px;top:12px;width:300px;max-height:320px;overflow:auto;}
+#controls{left:12px;bottom:12px;width:360px;}
+button.btn{background:#2563eb;color:white;border:none;padding:6px 10px;margin-right:5px;border-radius:6px;cursor:pointer;}
+button.btn:disabled{opacity:0.5;cursor:default;}
+</style>
+</head>
+<body>
+<div id="game-container"></div>
+<div id="hud" class="ui-panel">
+<div>영향력: <span id="stat-infl">0</span></div>
+<div>에너지: <span id="stat-energy">100</span></div>
+<div>날짜: <span id="stat-day">1</span></div>
+<div>자금: <span id="stat-money">0</span></div>
+<div style="margin-top:5px;">
+<button id="saveBtn" class="btn">저장</button>
+<button id="loadBtn" class="btn">불러오기</button>
+<button id="resetBtn" class="btn">초기화</button>
+</div>
+</div>
+<div id="log" class="ui-panel"></div>
+<div id="controls" class="ui-panel">
+<div>이동: 화살표 / 상호작용: 스페이스</div>
+<div style="margin-top:5px;">
+<button id="openInv" class="btn">인벤토리</button>
+<button id="openShop" class="btn">상점</button>
+</div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/phaser@3.55.2/dist/phaser.min.js"></script>
+<script>
+// ----------------- 게임 상태 -----------------
+const CONFIG={width:Math.min(window.innerWidth,1000),height:Math.min(window.innerHeight,720),targetInfluence:80,maxEnergy:120};
+let state={influence:0,energy:100,day:1,money:0,inventory:[],quests:{},log:[]};
+
+function pushLog(s){
+state.log.unshift('['+new Date().toLocaleTimeString()+'] '+s);
+if(state.log.length>50) state.log.pop();
+document.getElementById('log').innerHTML=state.log.slice(0,20).map(x=>'<div>'+x+'</div>').join('');
+}
+function updateHUD(){
+document.getElementById('stat-infl').innerText=state.influence;
+document.getElementById('stat-energy').innerText=state.energy+'/'+CONFIG.maxEnergy;
+document.getElementById('stat-day').innerText=state.day;
+document.getElementById('stat-money').innerText=state.money;
+}
+
+// ----------------- Phaser 3 게임 설정 -----------------
+const gameConfig={type:Phaser.AUTO,parent:'game-container',width:CONFIG.width,height:CONFIG.height,backgroundColor:0x0b1220,physics:{default:'arcade',arcade:{debug:false}},scene:{preload,create,update}};
+const game=new Phaser.Game(gameConfig);
+
+function preload(){
+this.load.image('player','data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAABJUlEQVRYR+2W0Q3CMAxE9yxw7gN3MExG3YHcQ7sEa3YHcQ7sEa7YHcj7s3+qkGk2Z8n1n7z5EACQAB6pVgG0AQgqANT9wQzufm1KfQ/w3k0h6CLaGx1kYz3vLwF9LfbXQ9oAcI0o7Y4rI8cAXgk4uY2yCFXq7u4ENzleqf2o6VbAt2l2H+gZk3zY0vIk1w6o2hZ3BYgY9w2kGQeZq2m8sR+o1mG6vWq9F7gD8c8oV+c8vR4QwM1gk8Hqf1dQ/DdQK7d8mrkAlfR7gZg2O5Yp+U8p+2p4DVtqBqJc9bQAAAABJRU5ErkJggg==');
+this.load.image('npc','data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAABJ0lEQVRYR+2W0Q2CQBBFv3sQ3sQ3sQ3sQ3sQ3sQ3sQ7sQ7sQ7sQ7sQ7sQ7sQ7sQ7sQ7sQ7sQ7sQ7sQ7sQ7sQ7sQ7sQ7sQ3sQ7sQ7sQ7sQ7sQ7sQ7sQ7sQ7sQ7sQ7sQ7sQ7sQ7sQ7sQ7sQ7sQ7sQ7sQ7sQ7sQ7sQ7sQ7sQ7sQ7sQ7sQ7sQ7sQ7sQ3sQ7sP8B9w4y7hE5uR4AAAAAElFTkSuQmCC');
+this.load.image('tile','data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEklEQVR42mP8z8AAAP8A/4EBAQAAAABJRU5ErkJggg==');
+}
+
+function create(){
+const scene=this;
+scene.cameras.main.setBackgroundColor('#0b1220');
+
+// player
+scene.player=scene.physics.add.sprite(360,520,'player').setScale(1.2).setTint(0x93c5fd);
+scene.player.body.setCollideWorldBounds(true);
+scene.player.speed=180;
+
+// NPC
+scene.npcs=scene.physics.add.group();
+const npcList=[{x:80,y:200,type:'student',name:'학생 A',quest:'mock_vote'},{x:220,y:320,type:'parent',name:'학부모 B',quest:'petition'}];
+npcList.forEach(n=>{
+const s=scene.add.sprite(n.x,n.y,'npc').setScale(1.2).setTint(0xffffff);
+scene.physics.add.existing(s,false);s.body.setImmovable(true);s.setData('meta',n);s.setInteractive();
+scene.npcs.add(s);
+});
+
+// input
+scene.cursors=scene.input.keyboard.createCursorKeys();
+scene.spaceKey=scene.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE);
+
+// overlap
+scene.physics.add.overlap(scene.player,scene.npcs,(p,npc)=>{
+if(Phaser.Input.Keyboard.JustDown(scene.spaceKey)){
+pushLog('NPC '+npc.getData('meta').name+'와 상호작용');
+}
+});
+
+pushLog('게임 시작 — 목표 영향력: '+CONFIG.targetInfluence);
+updateHUD();
+}
+
+function update(){
+const scene=this;const s=scene.player;let spd=s.speed;
+s.setVelocity(0,0);
+if(scene.cursors.left.isDown)s.setVelocityX(-spd);
+else if(scene.cursors.right.isDown)s.setVelocityX(spd);
+if(scene.cursors.up.isDown)s.setVelocityY(-spd);
+else if(scene.cursors.down.isDown)s.setVelocityY(spd);
+}
+
+// 버튼 기능
+document.getElementById('saveBtn').onclick=()=>{localStorage.setItem('pp_v4',JSON.stringify(state));pushLog('저장됨');updateHUD();};
+document.getElementById('loadBtn').onclick=()=>{const s=localStorage.getItem('pp_v4');if(s){state=JSON.parse(s);pushLog('불러오기 완료');updateHUD();}else pushLog('저장 없음');};
+document.getElementById('resetBtn').onclick=()=>{localStorage.removeItem('pp_v4');state={influence:0,energy:100,day:1,money:0,inventory:[],quests:{},log:[]};pushLog('초기화');updateHUD();};
+</script>
+</body>
+</html>
